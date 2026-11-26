@@ -106,6 +106,10 @@ def hidden_kpi(name, code, domain, period, sequence, aggregate='count', field=No
 # existen y agrega los nuevos (since=V10).
 # ---------------------------------------------------------------------------
 V10 = '19.0.10.0.0'
+V13 = '19.0.13.0.0'
+# 19.0.13: Ganado arriba en la gráfica apilada (orden y colores configurables por serie)
+CLOSE_SERIES = [('ganado_sin_recompra', '#2F5BEA'), ('ganado_recompra', '#E8556F'), ('ganado_otro', '#8B5CF6'),
+                ('perdido_sin_recompra', '#F59E0B'), ('perdido_recompra', '#10B981'), ('perdido_otro', '#06B6D4')]
 SALE_D = (OPP, "('won_status', '=', 'won')", NOT_EXCLUDED)
 WON_C = (OPP, ARCHIVED, WON)
 LOST_C = (OPP, ARCHIVED, LOST)
@@ -307,7 +311,7 @@ COMMERCIAL = {
         dict(type='chart', name='Ganados y perdidos por mes de cierre', width='6', model='crm.lead',
              domain=d(OPP, ARCHIVED, "('report_close_status', '!=', False)"), groupby='date_closed',
              interval='month', groupby2='report_close_status', chart_type='bar_stacked', show_values=True,
-             map={'periodo': 'date_closed'}, sequence=130, height=420,
+             map={'periodo': 'date_closed'}, sequence=130, height=420, stack_top_first=True, series=CLOSE_SERIES,
              measures=[m('Cotizaciones', 'cotizaciones')]),
         dict(type='table', name='Embudo: Totales, Sin Recompra y Recompra', width='6', model='crm.lead',
              domain=d(OPP, ARCHIVED), groupby='report_segment_group', table_transpose=True, total_first=True,
@@ -373,7 +377,7 @@ COMMERCIAL = {
                  m('Meta mensual', 'meta', 'sum', 'amount', source_model=GOAL, source_groupby_field='date',
                    value_format='monetary', color='#F59E0B', series_type='line'),
              ]),
-        dict(type='chart', name='Razones de pérdida', width='6', model='crm.lead',
+        dict(type='chart', name='Razones de pérdida', width='12', model='crm.lead',
              domain=d(OPP, "('active', '=', False)", "('won_status', '=', 'lost')"), groupby='lost_reason_id',
              chart_type='hbar', sort_mode='value_desc', map={'periodo': 'date_closed'}, show_legend=False,
              show_values=True, sequence=150, measures=[m('Perdidos', 'perdidos')]),
@@ -381,6 +385,13 @@ COMMERCIAL = {
              domain=d(*PROSPECTING_D), groupby='create_date', interval='month', groupby2='stage_id',
              chart_type='bar_stacked', show_values=True, sequence=160,
              subtitle='por mes de creación', measures=[m('Oportunidades', 'oportunidades')]),
+        # 19.0.13: la misma prospección por mes del último movimiento (cambio, mensaje, nota o actividad)
+        dict(type='chart', name='Prospección Sin recompra por etapa (último movimiento)', width='6',
+             model='crm.lead', domain=d(*PROSPECTING_D), groupby='report_last_move_date', interval='month',
+             groupby2='stage_id', chart_type='bar_stacked', show_values=True, sequence=161, since=V13,
+             map={'periodo': 'report_last_move_date'},
+             subtitle='por mes del último movimiento (cambio, mensaje, nota o actividad)',
+             measures=[m('Oportunidades', 'oportunidades')]),
         # ================= 10. Origen de leads Sin Recompra =================
         dict(type='section', name='Origen de leads Sin Recompra', since=V10, sequence=170, requires=ORIGIN,
              subtitle='¿Cómo se generó el lead? · leads creados en el periodo, invitaciones cotizadas y ganados'),
@@ -441,6 +452,16 @@ OLD_COMMERCIAL_NAMES = ['Embudo por segmento', 'Embudo por segmento (periodo sel
 
 
 LIST_COLUMNS = 'partner_id, name, report_segment, user_id, expected_revenue'
+# 19.0.13: cancelados por la fecha en que se movieron a "Cancelado" (date_closed, que la
+# etapa llena al entrar; en las anteriores a la instalación, la fecha del último cambio de etapa)
+CANCEL_SUBTITLE = 'Cotizados que el cliente canceló o no ejecutó · por fecha en que se movió a "Cancelado"'
+OLD_CANCEL_SUBTITLE = 'Cotizados que el cliente canceló o no ejecutó · por fecha de creación del lead'
+CANCEL_CHART = 'Cancelados por mes de cancelación ({cancelados} proyectos · {cancelados_monto})'
+OLD_CANCEL_CHART = 'Cancelados por mes de creación ({cancelados} proyectos · {cancelados_monto})'
+CANCEL_LIST_FIELDS = ('create_date:Creado, date_closed:Cancelado el, partner_id:Cliente, name:Proyecto, '
+                      'report_segment:SR/R, expected_revenue:Monto')
+OLD_CANCEL_LIST_FIELDS = 'create_date:Creado, partner_id:Cliente, name:Proyecto, report_segment:SR/R, expected_revenue:Monto'
+
 COMMERCIAL_LISTS = {
     'xmlid': 'dashboard_commercial_lists',
     'name': 'Listados comerciales',
@@ -458,6 +479,25 @@ COMMERCIAL_LISTS = {
         dict(key='buscar', name='Cliente u oportunidad', filter_type='text', field_name='partner_id'),
     ],
     'widgets': [
+        # ================= 19.0.13: Ventas por cliente =================
+        dict(type='section', name='Ventas por cliente', since=V13, sequence=10,
+             subtitle='Ganados por fecha de cierre · Σ ingreso esperado por cliente · en el pastel, los 10 '
+                      'principales y el resto en "Otros"'),
+        dict(type='chart', name='Venta por cliente', width='4', model='crm.lead', domain=d(*WON_D),
+             groupby='partner_id', chart_type='pie', sort_mode='value_desc', limit=10, limit_others=True,
+             map={'periodo': 'date_closed'}, since=V13, sequence=12, height=420,
+             measures=[m('Venta', 'venta_cliente', 'sum', REVENUE, value_format='monetary')]),
+        dict(type='table', name='Venta por cliente (tabla)', width='8', model='crm.lead', domain=d(*WON_D),
+             groupby='partner_id', row_label='Cliente', sort_mode='value_desc', total_first=True,
+             map={'periodo': 'date_closed'}, since=V13, sequence=14,
+             subtitle='% = venta del cliente / venta ganada · clic en un número para ver las oportunidades',
+             measures=[
+                 m('Venta', 'monto', 'sum', REVENUE, value_format='monetary'),
+                 m('Proyectos', 'proyectos', value_format='integer'),
+                 m('% de la venta', 'pct', formula='div(monto, venta)', value_format='percent'),
+                 m('Ticket', 'ticket', formula='div(monto, proyectos)', value_format='monetary'),
+                 m('Venta Sin Recompra', 'monto_sr', 'sum', REVENUE, value_format='monetary', extra_domain=d(SR)),
+                 m('Venta Recompra', 'monto_r', 'sum', REVENUE, value_format='monetary', extra_domain=d(R))]),
         # ================= 4. Proyectos ganados =================
         dict(type='section', name='Proyectos ganados', since=V9, sequence=100,
              subtitle='Por fecha de cierre · semanas = fecha de cierre − fecha de creación'),
@@ -513,16 +553,15 @@ COMMERCIAL_LISTS = {
              list_fields='date_closed:Cierre, partner_id:Cliente, name:Proyecto, report_segment:SR/R, expected_revenue:Monto, lost_reason_id:Razón',
              list_order='expected_revenue desc', list_show_number=True, list_show_total=True),
         # ================= 6. Proyectos cancelados =================
-        dict(type='section', name='Proyectos cancelados', since=V9, sequence=300,
-             subtitle='Cotizados que el cliente canceló o no ejecutó · por fecha de creación del lead'),
-    ] + segment_kpis('cancelados', 'Cancelados', CANCEL_D, 'create_date', 302, '#F1F5F9') + [
-        dict(type='chart', name='Cancelados por mes de creación ({cancelados} proyectos · {cancelados_monto})',
-             width='4', model='crm.lead', domain=d(*CANCEL_D), groupby='create_date', interval='month',
-             chart_type='bar', map={'periodo': 'create_date'}, show_legend=False, show_values=True, since=V9,
-             sequence=320, height=380, measures=[m('Cancelados', 'cancelados', color='#94A3B8')]),
+        dict(type='section', name='Proyectos cancelados', since=V9, sequence=300, subtitle=CANCEL_SUBTITLE),
+    ] + segment_kpis('cancelados', 'Cancelados', CANCEL_D, 'date_closed', 302, '#F1F5F9') + [
+        dict(type='chart', name=CANCEL_CHART, width='4', model='crm.lead', domain=d(*CANCEL_D),
+             groupby='date_closed', interval='month', chart_type='bar', map={'periodo': 'date_closed'},
+             show_legend=False, show_values=True, since=V9, sequence=320, height=380,
+             measures=[m('Cancelados', 'cancelados', color='#94A3B8')]),
         dict(type='list', name='Cancelados por monto', width='8', model='crm.lead', domain=d(*CANCEL_D),
-             map={'periodo': 'create_date'}, since=V9, sequence=321, height=380, limit=30,
-             list_fields='create_date:Creado, partner_id:Cliente, name:Proyecto, report_segment:SR/R, expected_revenue:Monto',
+             map={'periodo': 'date_closed'}, since=V9, sequence=321, height=380, limit=30,
+             list_fields=CANCEL_LIST_FIELDS,
              list_order='expected_revenue desc', list_show_number=True, list_show_total=True),
         # ================= 7. Proyectos en pausa =================
         dict(type='section', name='Proyectos en pausa', since=V9, sequence=400,
@@ -904,6 +943,11 @@ def _ensure_widgets(env, specs=None, since=None, xmlids=None):
     return added
 
 
+def _series_vals(series):
+    """Comandos para "Series (orden y colores)": [(valor, color), ...] en el orden de la lista."""
+    return [(0, 0, {'key': key, 'color': color, 'sequence': (i + 1) * 10}) for i, (key, color) in enumerate(series or [])]
+
+
 def _create_widget(env, dashboard, filters, item, sequence):
     Fields = env['ir.model.fields']
     model = item.get('model')
@@ -927,6 +971,9 @@ def _create_widget(env, dashboard, filters, item, sequence):
         'list_show_number': item.get('list_show_number', False),
         'list_show_total': item.get('list_show_total', False),
         'list_highlight': item.get('list_highlight'),
+        # 19.0.13.0.0
+        'stack_top_first': item.get('stack_top_first', False), 'limit_others': item.get('limit_others', False),
+        'series_ids': _series_vals(item.get('series')),
     }
     if model and item.get('list_fields'):
         # Los campos que no existen en esta base (p. ej. de Studio) se omiten
@@ -1055,3 +1102,43 @@ def _upgrade_week_report_v12(env):
                 vals['width'] = item.get('width', '12')
             widget.write(vals)
     return _ensure_widgets(env, since=V12, xmlids=[WEEK_REPORT['xmlid']])
+
+
+def _upgrade_v13(env):
+    """19.0.13.0.0: peticiones de DACSA sobre los tableros comerciales.
+
+    * Seguimiento comercial: "Ganados y perdidos por mes de cierre" con Ganado arriba
+      (series configuradas, solo si la gráfica no tiene series propias); "Razones de
+      pérdida" a todo lo ancho para que las dos prospecciones queden lado a lado; se
+      agrega la prospección por mes del último movimiento.
+    * Listados comerciales: sección "Ventas por cliente" al inicio (pastel y tabla) y
+      cancelados por fecha en que se movieron a "Cancelado" (indicadores, gráfica y
+      listado con la columna "Cancelado el"). Solo cambia lo que sigue como de fábrica.
+    """
+    added = []
+    commercial = env.ref('%s.%s' % (MODULE, COMMERCIAL['xmlid']), raise_if_not_found=False)
+    if commercial:
+        chart = commercial.widget_ids.filtered(lambda w: w.name == 'Ganados y perdidos por mes de cierre'
+                                               and w.widget_type == 'chart')[:1]
+        if chart and not chart.series_ids:
+            chart.write({'stack_top_first': True, 'series_ids': _series_vals(CLOSE_SERIES)})
+        reasons = commercial.widget_ids.filtered(lambda w: w.name == 'Razones de pérdida' and w.width == '6')
+        reasons.write({'width': '12'})
+        added += _ensure_widgets(env, since=V13, xmlids=[COMMERCIAL['xmlid']])
+    lists = env.ref('%s.%s' % (MODULE, COMMERCIAL_LISTS['xmlid']), raise_if_not_found=False)
+    if lists:
+        widgets = lists.widget_ids
+        widgets.filtered(lambda w: w.widget_type == 'section' and w.name == 'Proyectos cancelados'
+                         and (w.subtitle or '') == OLD_CANCEL_SUBTITLE).write({'subtitle': CANCEL_SUBTITLE})
+        cancel = widgets.filtered(lambda w: (w.code or '').startswith('cancelados')
+                                  or w.name in (OLD_CANCEL_CHART, 'Cancelados por monto'))
+        # Periodo por la fecha de cancelación (date_closed) en vez de la de creación
+        cancel.filter_map_ids.filtered(lambda f: f.field_path == 'create_date').write({'field_path': 'date_closed'})
+        chart = widgets.filtered(lambda w: w.name == OLD_CANCEL_CHART and w.widget_type == 'chart')
+        if chart and chart.groupby_field_id.name == 'create_date':
+            chart.write({'name': CANCEL_CHART,
+                         'groupby_field_id': env['ir.model.fields']._get('crm.lead', 'date_closed').id})
+        widgets.filtered(lambda w: w.name == 'Cancelados por monto' and w.list_fields == OLD_CANCEL_LIST_FIELDS) \
+            .write({'list_fields': CANCEL_LIST_FIELDS})
+        added += _ensure_widgets(env, since=V13, xmlids=[COMMERCIAL_LISTS['xmlid']])
+    return added

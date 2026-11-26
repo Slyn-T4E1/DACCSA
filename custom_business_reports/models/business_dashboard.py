@@ -58,6 +58,7 @@ from dateutil.relativedelta import relativedelta
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
+from odoo.fields import Domain
 from odoo.tools import format_date
 from odoo.tools.safe_eval import safe_eval
 
@@ -110,6 +111,10 @@ GROUPABLE_TYPES = ('many2one', 'selection', 'date', 'datetime', 'char', 'boolean
 
 HIGHLIGHT_RULE = re.compile(r'^\s*([\w.]+)\s*(>=|<=|>|<)\s*(-?\d+(?:\.\d+)?)\s*$')
 PLACEHOLDER = re.compile(r'\{(\w+)\}')
+OTHERS_KEY = '__others__'
+PALETTE = ['#2F5BEA', '#E8556F', '#F59E0B', '#10B981', '#8B5CF6', '#06B6D4', '#6B7280', '#EC4899',
+           '#84CC16', '#F97316', '#14B8A6', '#A855F7']
+OTHERS_COLOR = '#CBD5E1'
 
 
 def _short_number(value, value_format, abbreviate=True, symbol='$'):
@@ -677,6 +682,19 @@ class BusinessDashboardWidget(models.Model):
     chart_type = fields.Selection(CHART_TYPES, string='Tipo de gráfica', default='bar')
     show_legend = fields.Boolean(string='Mostrar leyenda', default=True)
     show_values = fields.Boolean(string='Números sobre las barras')
+    # 19.0.13.0.0 · orden y colores de las series sin programar
+    series_ids = fields.One2many(
+        'business.dashboard.widget.series', 'widget_id', string='Series (orden y colores)',
+        help='Gráficas con "Series por" o de pastel/dona: orden, color, etiqueta y visibilidad de cada '
+             'serie o rebanada. Las que no estén aquí van al final con los colores de siempre.')
+    stack_top_first = fields.Boolean(
+        string='Primera serie arriba',
+        help='Barras apiladas: la primera serie de la lista se dibuja arriba de la pila '
+             '(p. ej. Ganado arriba y Perdido abajo). Sin marcar, la primera va abajo.')
+    limit_others = fields.Boolean(
+        string='Agrupar el resto en "Otros"',
+        help='Con "Máximo de renglones", los grupos que no entran se suman en un grupo "Otros" '
+             '(útil en gráficas de pastel, p. ej. venta por cliente).')
 
     # ---------------- Tabla ----------------
     show_total = fields.Boolean(string='Renglón de total', default=True)
@@ -1036,7 +1054,14 @@ class BusinessDashboardWidget(models.Model):
             keys.sort(key=lambda k: data.get(first.code, {}).get(k, 0.0), reverse=self.sort_mode == 'value_desc')
         else:
             keys.sort(key=lambda k: (str(type(groups[k][1])), groups[k][1]))
-        if self.limit:
+        if self.limit and self.limit_others and len(keys) > self.limit:
+            # 19.0.13: el resto se suma en "Otros" (no se pierde en los pasteles)
+            rest = keys[self.limit:]
+            keys = keys[:self.limit] + [OTHERS_KEY]
+            groups[OTHERS_KEY] = (_('Otros'), '')
+            for values in data.values():
+                values[OTHERS_KEY] = sum(values.get(k, 0.0) or 0.0 for k in rest)
+        elif self.limit:
             keys = keys[:self.limit]
         return keys, groups, self._accumulate(keys, data)
 
@@ -1065,8 +1090,34 @@ class BusinessDashboardWidget(models.Model):
         keys = [key for key, _label, _domain in buckets]
         return keys, groups, self._accumulate(keys, data)
 
-    def _chart_payload(self, filter_values):
-        palette = ['#2F5BEA', '#E8556F', '#F59E0B', '#10B981', '#8B5CF6', '#06B6D4', '#6B7280', '#EC4899']
+    def _series_config(self):
+        """{valor técnico: serie configurada} de la pestaña Formato."""
+        return {serie.key: serie for serie in self.series_ids}
+
+    def _apply_series(self, keys, labels, default_colors=None):
+        """Ordena, filtra y colorea series (o rebanadas) según la configuración.
+
+        keys: llaves en el orden de siempre; labels: {llave: etiqueta}.
+        Regresa [(llave, etiqueta, color)]: primero las configuradas en su orden,
+        luego el resto en el orden de siempre; sin las marcadas como ocultas.
+        """
+        config = self._series_config()
+        default_colors = default_colors or {}
+        configured = sorted((k for k in keys if str(k) in config), key=lambda k: (config[str(k)].sequence, config[str(k)].id))
+        result = []
+        for i, key in enumerate(configured + [k for k in keys if str(k) not in config]):
+            serie = config.get(str(key))
+            if serie and serie.hidden:
+                continue
+            color = (serie.color if serie and serie.color else None) or default_colors.get(key) or \
+                (OTHERS_COLOR if key == OTHERS_KEY else PALETTE[i % len(PALETTE)])
+            result.append((key, (serie.name if serie and serie.name else None) or labels[key], color))
+        return result
+
+    def _chart_payload(self, filter_values, raw=False):
+        """Datos de la gráfica. raw=True ignora la configuración de series (para cargarlas)."""
+        palette = PALETTE
+        extra = {'stack_top_first': self.stack_top_first}
         if self.groupby2_field_id and self.measure_ids and not self.range_field_id:
             # Series por un segundo campo, con la primera medida
             measure = self.measure_ids[0]
@@ -1082,13 +1133,23 @@ class BusinessDashboardWidget(models.Model):
                 values[(k1, k2)] = amount or 0.0
             keys1 = sorted(labels, key=lambda k: (str(type(labels[k][1])), labels[k][1]))
             keys2 = sorted(series, key=lambda k: (str(type(series[k][1])), series[k][1]))
-            datasets = [{'label': series[k2][0], 'data': [values.get((k1, k2), 0.0) for k1 in keys1],
-                         'color': palette[i % len(palette)], 'measure_id': measure.id, 'group2': k2}
-                        for i, k2 in enumerate(keys2)]
-            return {'chart_type': self.chart_type, 'labels': [labels[k][0] for k in keys1],
-                    'keys': keys1, 'datasets': datasets, 'legend': self.show_legend, 'show_values': self.show_values,
-                    'format': measure.value_format}
+            if raw:
+                ordered = [(k2, series[k2][0], palette[i % len(palette)]) for i, k2 in enumerate(keys2)]
+            else:
+                ordered = self._apply_series(keys2, {k: series[k][0] for k in keys2})
+            datasets = [{'label': label, 'data': [values.get((k1, k2), 0.0) for k1 in keys1],
+                         'color': color, 'measure_id': measure.id, 'group2': k2}
+                        for k2, label, color in ordered]
+            return dict(extra, chart_type=self.chart_type, labels=[labels[k][0] for k in keys1],
+                        keys=keys1, datasets=datasets, legend=self.show_legend, show_values=self.show_values,
+                        format=measure.value_format)
         keys, groups, data = self._grouped(filter_values)
+        if self.chart_type in ('pie', 'doughnut') and not raw:
+            # Pastel / dona: las series configuradas son las rebanadas
+            ordered = self._apply_series(keys, {k: groups[k][0] for k in keys})
+            keys = [key for key, _label, _color in ordered]
+            groups = {**groups, **{key: (label, groups[key][1]) for key, label, _color in ordered}}
+            extra['slice_colors'] = [color for _key, _label, color in ordered]
         datasets = []
         for i, measure in enumerate(self.measure_ids.filtered(lambda m: not m.hidden)):
             if measure.formula:
@@ -1103,10 +1164,34 @@ class BusinessDashboardWidget(models.Model):
                              # 19.0.12: barras en verde (≥ 0) o rojo (< 0), p. ej. desviaciones
                              'color_mode': measure.color_mode or 'none'})
         right = next((d for d in datasets if d['right_axis']), None)
-        return {'chart_type': self.chart_type, 'labels': [groups[k][0] for k in keys], 'keys': keys,
-                'datasets': datasets, 'legend': self.show_legend, 'show_values': self.show_values,
-                'format': next((d['format'] for d in datasets if not d['right_axis']), 'number'),
-                'right_format': right['format'] if right else False}
+        return dict(extra, chart_type=self.chart_type, labels=[groups[k][0] for k in keys], keys=keys,
+                    datasets=datasets, legend=self.show_legend, show_values=self.show_values,
+                    format=next((d['format'] for d in datasets if not d['right_axis']), 'number'),
+                    right_format=right['format'] if right else False)
+
+    def action_load_series(self):
+        """Agrega a "Series (orden y colores)" las series que hoy tiene la gráfica
+        (con los filtros por omisión), sin tocar las que ya están configuradas."""
+        self.ensure_one()
+        if self.widget_type != 'chart' or not (self.groupby2_field_id or self.chart_type in ('pie', 'doughnut')):
+            raise UserError(_('Aplica a gráficas con "Series por" o de pastel / dona.'))
+        values = self.dashboard_id._resolve_filter_values({})
+        payload = self._chart_payload(values, raw=True)
+        if self.groupby2_field_id and not self.range_field_id:
+            found = [(d['group2'], d['label'], d['color']) for d in payload['datasets']]
+        else:
+            found = [(k, label, OTHERS_COLOR if k == OTHERS_KEY else PALETTE[i % len(PALETTE)])
+                     for i, (k, label) in enumerate(zip(payload['keys'], payload['labels']))]
+        existing = set(self.series_ids.mapped('key'))
+        sequence = max(self.series_ids.mapped('sequence') or [0])
+        new = []
+        for key, label, color in found:
+            if str(key) in existing:
+                continue
+            sequence += 10
+            new.append({'widget_id': self.id, 'key': str(key), 'color': color, 'sequence': sequence})
+        self.env['business.dashboard.widget.series'].create(new)
+        return True
 
     def _table_payload(self, filter_values, kpi_values):
         keys, groups, data = self._grouped(filter_values)
@@ -1287,6 +1372,12 @@ class BusinessDashboardWidget(models.Model):
                                    measure.ignore_period if measure else False)
         if grouped and self.range_field_id:
             domain += dict((key, dom) for key, _label, dom in self._range_buckets()).get(group_key, [])
+        elif grouped and group_key == OTHERS_KEY and self.groupby_field_id:
+            # "Otros": todo menos los grupos que se ven
+            top = [k for k in self._grouped(values)[0] if k != OTHERS_KEY]
+            shown = [self._group_domain(self.groupby_field_id, self.groupby_interval, k) for k in top]
+            if shown:
+                domain = list(Domain(domain) & ~Domain.OR(shown))
         elif grouped and self.groupby_field_id:
             domain += self._group_domain(self.groupby_field_id, self.groupby_interval, group_key)
         if group2_key is not None and self.groupby2_field_id:
@@ -1345,6 +1436,47 @@ def _color_state(mode, value, threshold):
 # ======================================================================
 # Medida
 # ======================================================================
+class BusinessDashboardWidgetSeries(models.Model):
+    """19.0.13.0.0 · Orden, color, etiqueta y visibilidad de una serie (o rebanada)."""
+    _name = 'business.dashboard.widget.series'
+    _description = 'Serie de una gráfica del tablero'
+    _order = 'sequence, id'
+
+    widget_id = fields.Many2one('business.dashboard.widget', required=True, ondelete='cascade', index=True)
+    sequence = fields.Integer(default=10)
+    key = fields.Char(string='Valor técnico', required=True,
+                      help='Valor del campo "Series por" (o del agrupador en pastel), p. ej. ganado_recompra '
+                           'o el id de una etapa. Se llena con "Cargar series".')
+    value_label = fields.Char(string='Valor', compute='_compute_value_label',
+                              help='Nombre que trae Odoo para este valor.')
+    name = fields.Char(string='Etiqueta', translate=True, help='Vacío = el nombre de Odoo.')
+    color = fields.Char(string='Color', help='Color en hexadecimal, p. ej. #2F5BEA.')
+    hidden = fields.Boolean(string='Oculta', help='No se dibuja.')
+
+    _widget_key_uniq = models.Constraint('UNIQUE(widget_id, key)', 'La serie ya está en la lista.')
+
+    @api.depends('key', 'widget_id.groupby2_field_id', 'widget_id.groupby_field_id')
+    def _compute_value_label(self):
+        """Nombre del valor según el campo de la serie (o del agrupador en pastel)."""
+        for serie in self:
+            widget = serie.widget_id
+            field = widget.groupby2_field_id or widget.groupby_field_id
+            label = serie.key or ''
+            if serie.key == OTHERS_KEY:
+                label = _('Otros')
+            elif serie.key in ('False', 'None'):
+                label = _('Sin definir')
+            elif field and field.model in self.env and field.name in self.env[field.model]._fields:
+                model_field = self.env[field.model]._fields[field.name]
+                if field.ttype == 'selection':
+                    selection = dict(model_field._description_selection(self.env))
+                    label = selection.get(serie.key, label)
+                elif field.ttype == 'many2one' and serie.key.isdigit():
+                    record = self.env[field.relation].sudo().browse(int(serie.key)).exists()
+                    label = record.display_name if record else label
+            serie.value_label = label
+
+
 class BusinessDashboardMeasure(models.Model):
     _name = 'business.dashboard.measure'
     _description = 'Medida de un elemento de tablero'

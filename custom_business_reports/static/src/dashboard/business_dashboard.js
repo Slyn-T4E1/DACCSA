@@ -157,6 +157,8 @@ function fade(color, alpha = "66") {
  * en líneas, punteada; en barras apiladas va en su propia pila.
  */
 const SIGN_GREEN = "#16A34A";
+const PIE_PALETTE = ["#2F5BEA", "#E8556F", "#F59E0B", "#10B981", "#8B5CF6", "#06B6D4", "#6B7280", "#EC4899",
+    "#84CC16", "#F97316", "#14B8A6", "#A855F7"];
 const SIGN_RED = "#DC2626";
 
 export function buildChartConfig(w, { currency, compareLabel = "", textColor = "#374151",
@@ -174,7 +176,9 @@ export function buildChartConfig(w, { currency, compareLabel = "", textColor = "
     const onlyIntegers = (list) => list.every((d) => d.data.every((v) => Number.isInteger(Number(v || 0))));
     const leftPrecision = onlyIntegers(all.filter((d) => !(hasRight && d.right_axis))) ? 0 : undefined;
     const rightPrecision = onlyIntegers(all.filter((d) => d.right_axis)) ? 0 : undefined;
-    const palette = w.datasets.map((d) => d.color);
+    // Pastel / dona: un color por rebanada (configurable en "Series (orden y colores)")
+    const sliceColors = w.slice_colors && w.slice_colors.length ? w.slice_colors
+        : w.datasets.map((d) => d.color).concat(PIE_PALETTE);
     const toDataset = (d, isCompare) => {
         // Cada medida puede dibujarse como barra o como línea (p. ej. la meta mensual)
         const seriesType = pie ? type : d.series_type || type;
@@ -194,7 +198,7 @@ export function buildChartConfig(w, { currency, compareLabel = "", textColor = "
             type: seriesType,
             label: isCompare ? `${d.label} · ${compareLabel}` : d.label,
             data: d.data,
-            backgroundColor: pie ? palette.concat(["#93C5FD", "#FCA5A5", "#FCD34D", "#6EE7B7"]) : color,
+            backgroundColor: pie ? sliceColors : color,
             borderColor: pie ? "#fff" : (isCompare && !Array.isArray(color) ? d.color : color),
             borderWidth: seriesType === "line" ? 2 : 1,
             borderDash: isCompare && seriesType === "line" ? [5, 4] : undefined,
@@ -211,7 +215,13 @@ export function buildChartConfig(w, { currency, compareLabel = "", textColor = "
             _compare: isCompare,
         };
     };
-    const datasets = w.datasets.map((d) => toDataset(d, false)).concat(compare.map((d) => toDataset(d, true)));
+    let datasets = w.datasets.map((d) => toDataset(d, false)).concat(compare.map((d) => toDataset(d, true)));
+    // _seq: orden de la lista (leyenda y tooltip siempre en ese orden)
+    datasets.forEach((d, i) => { d._seq = i; });
+    if (stacked && w.stack_top_first) {
+        // Chart.js apila en el orden de los datasets: invertirlo deja la primera serie arriba
+        datasets = datasets.slice().reverse();
+    }
     const plugins = [];
     if (w.show_values && !pie) {
         plugins.push(valueLabelsPlugin(
@@ -235,11 +245,23 @@ export function buildChartConfig(w, { currency, compareLabel = "", textColor = "
                     display: w.legend || compare.length > 0,
                     position: "top",
                     // En el orden de las medidas (Chart.js los ordena por la capa de dibujo)
-                    labels: { color: textColor, sort: (a, b) => a.datasetIndex - b.datasetIndex },
+                    labels: { color: textColor, sort: (a, b, data) => {
+                        const seq = (item) => (data.datasets[item.datasetIndex] || {})._seq ?? item.datasetIndex;
+                        return seq(a) - seq(b);
+                    } },
                 },
                 tooltip: {
                     callbacks: {
-                        label: (ctx) => `${ctx.dataset.label}: ${formatValue(ctx.raw, ctx.dataset._format || w.format, { abbreviate: true, currency })}`,
+                        label: (ctx) => {
+                            const value = formatValue(ctx.raw, ctx.dataset._format || w.format, { abbreviate: true, currency });
+                            if (!pie) {
+                                return `${ctx.dataset.label}: ${value}`;
+                            }
+                            // Pastel: rebanada, valor y % del total
+                            const total = ctx.dataset.data.reduce((a, b) => a + (Number(b) || 0), 0);
+                            const pct = total ? (100 * (Number(ctx.raw) || 0) / total).toFixed(1) : "0.0";
+                            return `${ctx.label}: ${value} (${pct} %)`;
+                        },
                     },
                 },
             },

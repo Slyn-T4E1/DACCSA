@@ -22,3 +22,5 @@ access_business_report_week_print_user,business.report.week.print usuario,model_
 access_business_sales_goal_user,business.sales.goal vendedor,model_business_sales_goal,sales_team.group_sale_salesman,1,0,0,0
 access_business_sales_goal_manager,business.sales.goal gerente de ventas,model_business_sales_goal,sales_team.group_sale_manager,1,1,1,1
 access_business_sales_goal_dashboard,business.sales.goal administrador de tableros,model_business_sales_goal,custom_business_reports.group_dashboard_manager,1,1,1,1
+access_business_dashboard_widget_series_user,business.dashboard.widget.series usuario,model_business_dashboard_widget_series,base.group_user,1,0,0,0
+access_business_dashboard_widget_series_manager,business.dashboard.widget.series administrador,model_business_dashboard_widget_series,custom_business_reports.group_dashboard_manager,1,1,1,1

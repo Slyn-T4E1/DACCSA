@@ -21,6 +21,7 @@ la versión del módulo y se prueba en la base de pruebas antes de seguir.
 | 7+ | 19.0.10.0.0 | "Seguimiento comercial" como el Reporte Comercial: resumen ejecutivo con SR/R, histórico de invitaciones con indicadores, embudo Totales / SR / R, venta por trimestre vs meta acumulada, ingenierías y origen de leads | Mauricio y Dirección |
 | 7+ | 19.0.11.0.0 | Comparativo en los tableros, exportar a PDF y Excel, y todos los menús dentro de la app Tableros DACSA | Dirección, Mauricio |
 | 7+ | 19.0.12.0.0 | Reporte semanal Dirección: gráficas que faltaban según las sesiones del 28/10 y 13/11 y el documento base (desviación por cuenta analítica, costos y margen NeoData por proyecto, balance financiero, histórico, margen semanal y diferencia de costos por partida) | César, Ricardo |
+| 7+ | 19.0.13.0.0 | Peticiones de DACSA a los tableros comerciales: prospección por último movimiento, cancelados por fecha de cancelación, ventas por cliente (pastel y tabla) y orden / colores de las series configurables sin código | Mauricio, Dirección |
 
 ## Etapa 1 · Qué hace
 
@@ -387,3 +388,27 @@ La migración quita la gráfica combinada "Indicadores de costos y venta por sem
 1. Tableros DACSA › Reporte semanal Dirección › Tablero: revisar las tres secciones con la semana vigente.
 2. Filtrar un proyecto (p. ej. 251106 Patio de maniobras) y comparar con el PPT: costos por partida, desviación, margen NeoData, margen semanal y diferencia de costos.
 3. Comparar con otra semana y exportar PDF y Excel.
+
+## 19.0.13.0.0 · Qué hace
+
+1. **Seguimiento comercial**
+   - Nueva gráfica **Prospección Sin recompra por etapa (último movimiento)** al lado de la de fecha de creación: las mismas oportunidades por mes del último movimiento (cambio, mensaje, nota o actividad). "Razones de pérdida" pasa a todo lo ancho para que las dos queden juntas.
+   - **Ganados y perdidos por mes de cierre**: Ganado arriba en la pila (Ganado SR, Ganado R, Ganado otro, Perdido SR, Perdido R, Perdido otro) con los mismos colores.
+   - La antigüedad del pipeline enviado sigue por fecha de creación.
+2. **Listados comerciales**
+   - Nueva sección inicial **Ventas por cliente**: pastel con los 10 clientes con más venta y el resto en "Otros" (porcentaje en el tooltip y clic para ver las oportunidades), y tabla con venta, proyectos, % de la venta, ticket, venta Sin Recompra y Recompra por cliente. Ganados por fecha de cierre, sin "Ganados en 0's".
+   - **Proyectos cancelados** por la fecha en que se movieron a "Cancelado" (la fecha de cierre que llena la etapa): indicadores, gráfica "Cancelados por mes de cancelación" y listado con la columna nueva **Cancelado el** junto a **Creado**.
+3. **Motor de diseño**
+   - **Series (orden y colores)** en la pestaña Formato de las gráficas con "Series por" y de las de pastel / dona: *Cargar series* trae los valores actuales; se arrastran para cambiar el orden (también en la leyenda), se elige el color, otra etiqueta o se ocultan. Las que no estén en la lista van al final con los colores de siempre.
+   - **Primera serie arriba** (barras apiladas): la primera serie de la lista se dibuja arriba de la pila.
+   - **Agrupar el resto en "Otros"** junto a "Máximo de renglones" (pastel, gráficas y tablas).
+   - En gráficas sin "Series por" el orden y el color ya se ponían en las medidas (arrastrar y "Color de la serie").
+   - El PDF y el Excel del tablero respetan el orden y los colores; el Excel ahora trae también los pasteles.
+
+La migración solo cambia lo que sigue como de fábrica: si ya se modificó la gráfica de ganados y perdidos (series propias), la nota de cancelados o las columnas del listado, se respetan.
+
+## 19.0.13.0.0 · Cómo probar
+
+1. Seguimiento comercial: Ganado arriba en "Ganados y perdidos por mes de cierre"; las dos prospecciones lado a lado.
+2. Listados comerciales: Ventas por cliente al inicio; Cancelados con la columna "Cancelado el" y la gráfica por mes de cancelación.
+3. Lápiz de "Ganados y perdidos…" › Formato › Series (orden y colores): cambiar un color o el orden, guardar y presionar Actualizar.

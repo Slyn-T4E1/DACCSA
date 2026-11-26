@@ -208,6 +208,7 @@
                                            placeholder="30,60,90,180"/>
                                     <field name="sort_mode" invisible="range_field_id"/>
                                     <field name="limit"/>
+                                    <field name="limit_others" invisible="not limit"/>
                                 </group>
                             </group>
                             <group invisible="not model_name or (widget_type == 'kpi' and formula)">
@@ -252,6 +253,7 @@
                                     <field name="chart_type"/>
                                     <field name="show_legend"/>
                                     <field name="show_values"/>
+                                    <field name="stack_top_first" invisible="chart_type != 'bar_stacked'"/>
                                 </group>
                                 <group invisible="widget_type != 'table'">
                                     <field name="row_label"/>
@@ -263,6 +265,28 @@
                                     <field name="drilldown_view_id" options="{'no_create': True}"/>
                                 </group>
                             </group>
+                            <!-- 19.0.13.0.0 · orden y colores de las series -->
+                            <div invisible="widget_type != 'chart' or (not groupby2_field_id and chart_type not in ('pie', 'doughnut'))">
+                                <separator string="Series (orden y colores)"/>
+                                <p class="text-muted">
+                                    Arrastra para cambiar el orden (también el de la leyenda), elige el color y, si quieres,
+                                    otra etiqueta u ocúltala. Las series que no estén en la lista van al final con los
+                                    colores de siempre. En gráficas sin "Series por", el orden y el color se ponen en las
+                                    medidas (pestaña Datos).
+                                </p>
+                                <button name="action_load_series" type="object" string="Cargar series" icon="fa-refresh"
+                                        class="btn-secondary mb-2"/>
+                                <field name="series_ids" context="{'default_widget_id': id}">
+                                    <list editable="bottom">
+                                        <field name="sequence" widget="handle"/>
+                                        <field name="key" optional="hide"/>
+                                        <field name="value_label"/>
+                                        <field name="name" placeholder="igual que el valor"/>
+                                        <field name="color" widget="color"/>
+                                        <field name="hidden"/>
+                                    </list>
+                                </field>
+                            </div>
                         </page>
                         <page name="filters" string="Filtros aplicados">
                             <p class="text-muted">

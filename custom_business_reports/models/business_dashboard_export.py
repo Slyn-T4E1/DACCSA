@@ -219,7 +219,21 @@ class BusinessDashboard(models.Model):
         sheet.set_column(0, 0, 28)
         sheet.set_column(1, len(datasets + extra), 18)
         # Gráfica nativa de Excel (barras o líneas) con las series actuales
-        if not widget['labels'] or widget['chart_type'] in ('pie', 'doughnut'):
+        if not widget['labels']:
+            return
+        if widget['chart_type'] in ('pie', 'doughnut') and datasets:
+            # 19.0.13: pastel / dona nativos con los colores de las rebanadas
+            chart = book.add_chart({'type': widget['chart_type']})
+            last = start + len(widget['labels'])
+            colors = widget.get('slice_colors') or []
+            series = {'name': [sheet.name, start, 1], 'categories': [sheet.name, start + 1, 0, last, 0],
+                      'values': [sheet.name, start + 1, 1, last, 1], 'data_labels': {'percentage': True}}
+            if colors:
+                series['points'] = [{'fill': {'color': c}} for c in colors]
+            chart.add_series(series)
+            chart.set_title({'name': widget['title']})
+            chart.set_size({'width': 620, 'height': 420})
+            sheet.insert_chart(start, len(datasets + extra) + 2, chart)
             return
         kind = {'hbar': ('bar', None), 'bar_stacked': ('column', 'stacked'), 'line': ('line', None)}.get(
             widget['chart_type'], ('column', None))
@@ -228,7 +242,10 @@ class BusinessDashboard(models.Model):
             options['subtype'] = kind[1]
         chart = book.add_chart(options)
         last = start + len(widget['labels'])
-        for col, dataset in enumerate(datasets, start=1):
+        order = list(enumerate(datasets, start=1))
+        if kind[1] == 'stacked' and widget.get('stack_top_first'):
+            order.reverse()     # Excel apila en el orden de las series: la primera queda arriba
+        for col, dataset in order:
             series = {'name': [sheet.name, start, col], 'categories': [sheet.name, start + 1, 0, last, 0],
                       'values': [sheet.name, start + 1, col, last, col]}
             if dataset.get('color_mode') == 'sign' and kind[0] != 'line':
