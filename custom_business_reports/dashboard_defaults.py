@@ -661,6 +661,41 @@ OLD_LIST_NAMES = [
 PARTIDA = 'business.report.week.partida'
 PROJECT = 'business.report.week.project'
 V12 = '19.0.12.0.0'
+V14 = '19.0.14.0.0'
+
+# 19.0.14.0.0 · observaciones de Dirección del 01/12/2026
+# 2. Costos por partida como la gráfica "COSTOS MARS PM": líneas de planeado y
+#    real y barras de desviación (verde = optimización, rojo = sobrecosto).
+#    Suma los proyectos elegidos; con un proyecto queda igual al ejemplo.
+OLD_COST_BY_PARTIDA = 'Costo real por proyecto y partida'
+COST_BY_PARTIDA = 'Costo por partida: planeado, real y desviación'
+COST_BY_PARTIDA_SUBTITLE = 'Σ de los proyectos elegidos (filtra uno para verlo solo) · ' \
+                           'barras: desviación = planeado − real'
+COST_BY_PARTIDA_MEASURES = [
+    m('Desviación', 'desviacion', 'sum', 'deviation', value_format='monetary', color_mode='sign'),
+    m('Planeado', 'planeado', 'sum', 'planned_amount', value_format='monetary', color='#0EA5E9',
+      series_type='line'),
+    m('Real', 'real', 'sum', 'real_amount', value_format='monetary', color='#64748B', series_type='line'),
+]
+# 3. Margen operativo NeoData por semana en $ (barras) y en % (eje derecho), con
+#    la línea base del % margen plan. Con varios proyectos los % se ponderan por
+#    la venta NeoData: Σ margen / Σ venta y Σ (% plan × venta) / Σ venta.
+WIDER_V14 = {
+    'Balance de costos por partida': '12',
+    'Indicador de costos: desviación acumulada por semana': '6',
+    'Indicador de venta semanal': '6',
+}
+MARGIN_WEEK_SUBTITLE = 'histórico de los proyectos elegidos (o de todos) · % sobre la venta NeoData; ' \
+                       'con varios proyectos, ponderados por su venta'
+MARGIN_WEEK_MEASURES = [
+    m('Margen operativo NeoData', 'margen', 'sum', 'neodata_margin', value_format='monetary', color_mode='sign'),
+    m('Venta NeoData', 'venta', 'sum', 'neodata_sale', value_format='monetary', hidden=True),
+    m('Margen plan ($)', 'plan', 'sum', 'planned_margin_amount', value_format='monetary', hidden=True),
+    m('% Margen Real', 'pct_real', formula='div(margen, venta)', value_format='percent', color='#0EA5E9',
+      series_type='line', right_axis=True),
+    m('% Margen Plan', 'pct_plan', formula='div(plan, venta)', value_format='percent', color='#15803D',
+      series_type='line', right_axis=True),
+]
 WEEK_REPORT = {
     'xmlid': 'dashboard_week_report',
     'name': 'Reporte semanal Dirección',
@@ -717,7 +752,7 @@ WEEK_REPORT = {
              formula='div(margen, venta_real)', value_format='percent', color_mode='threshold', threshold='alerta',
              subtitle='rojo si es menor a la alerta de la semana', color='#F0FDF4'),
         # ---------------- Resumen: gráficas y tablas ----------------
-        dict(type='chart', name='Balance de costos por partida', sequence=140, width='4', model=PARTIDA,
+        dict(type='chart', name='Balance de costos por partida', sequence=140, width='12', model=PARTIDA,
              groupby='partida', chart_type='bar', subtitle='Σ planeado vs Σ real por posición', measures=[
                  m('Planeado (NeoData)', 'planeado', 'sum', 'planned_amount', color='#2F5BEA', value_format='monetary'),
                  m('Real (Odoo)', 'real', 'sum', 'real_amount', color='#E8556F', value_format='monetary')]),
@@ -731,13 +766,13 @@ WEEK_REPORT = {
                  m('% margen', 'pct', formula='div(margen, venta)', value_format='percent',
                    color_mode='threshold', threshold='alerta')]),
         # Láminas "Indicadores costos y venta": desviación acumulada (verde / rojo) y venta semanal
-        dict(type='chart', name='Indicador de costos: desviación acumulada por semana', sequence=145, width='4',
+        dict(type='chart', name='Indicador de costos: desviación acumulada por semana', sequence=145, width='6',
              model=PROJECT, groupby='week_date', interval='day', chart_type='bar', map={'semana': None},
              since=V12, subtitle='planeado − real de los proyectos, todas las semanas · verde = optimización',
              show_legend=False, show_values=True, measures=[
                  m('Desviación acumulada', 'desviacion', 'sum', 'deviation', value_format='monetary',
                    color_mode='sign')]),
-        dict(type='chart', name='Indicador de venta semanal', sequence=150, width='4', model=PROJECT,
+        dict(type='chart', name='Indicador de venta semanal', sequence=150, width='6', model=PROJECT,
              groupby='week_date', interval='day', chart_type='bar', map={'semana': None}, since=V12,
              subtitle='Σ avance semanal NeoData, todas las semanas', show_legend=False, show_values=True,
              measures=[m('Venta semanal (avance NeoData)', 'venta', 'sum', 'neodata_advance', color='#F59E0B',
@@ -772,10 +807,10 @@ WEEK_REPORT = {
              subtitle='Σ partidas de cada proyecto', measures=[
                  m('Planeado (NeoData)', 'planeado', 'sum', 'planned_total', color='#2F5BEA', value_format='monetary'),
                  m('Real (Odoo)', 'real', 'sum', 'real_total', color='#E8556F', value_format='monetary')]),
-        dict(type='chart', name='Costo real por proyecto y partida', sequence=225, width='6', model=PARTIDA,
-             groupby='analytic_account_id', groupby2='partida', chart_type='bar_stacked', since=V12,
-             subtitle='EyH, indirectos, mano de obra, materiales y subcontratistas', measures=[
-                 m('Real (Odoo)', 'real', 'sum', 'real_amount', value_format='monetary')]),
+        # 19.0.14.0.0 (observación 2, 01/12/2026): reemplaza "Costo real por proyecto y partida"
+        dict(type='chart', name=COST_BY_PARTIDA, sequence=225, width='6', model=PARTIDA,
+             groupby='partida', chart_type='bar', since=V14, subtitle=COST_BY_PARTIDA_SUBTITLE,
+             measures=COST_BY_PARTIDA_MEASURES),
         dict(type='chart', name='Margen operativo NeoData por proyecto', sequence=230, width='6', model=PROJECT,
              groupby='analytic_account_id', chart_type='bar', since=V12,
              subtitle='venta reconocida NeoData − costo real', measures=[
@@ -783,11 +818,10 @@ WEEK_REPORT = {
                    value_format='monetary'),
                  m('Costo real', 'costo', 'sum', 'real_total', color='#E8556F', value_format='monetary'),
                  m('Margen NeoData', 'margen', 'sum', 'neodata_margin', color='#93C5FD', value_format='monetary')]),
+        # 19.0.14.0.0 (observación 3): margen en $ y en %, con la línea base del % margen plan
         dict(type='chart', name='Margen operativo NeoData por semana', sequence=245, width='6', model=PROJECT,
              groupby='week_date', interval='day', chart_type='bar', map={'semana': None}, since=V12,
-             subtitle='histórico de los proyectos elegidos (o de todos)', show_legend=False, show_values=True,
-             measures=[m('Margen NeoData', 'margen', 'sum', 'neodata_margin', value_format='monetary',
-                         color_mode='sign')]),
+             subtitle=MARGIN_WEEK_SUBTITLE, show_values=True, measures=MARGIN_WEEK_MEASURES),
         dict(type='chart', name='Balance financiero por proyecto', sequence=240, width='12', model=PROJECT,
              groupby='analytic_account_id', chart_type='hbar', since=V12,
              subtitle='estimado autorizado = Ventas sin anticipos · restante = contrato − estimado autorizado',
@@ -855,6 +889,12 @@ WEEK_REPORT = {
              list_order='sequence, id'),
     ],
 }
+
+# 19.0.14.0.0 (observación 1): en todas las gráficas del Reporte semanal Dirección,
+# el valor de cada barra o punto siempre a la vista y completo ($20,408,720).
+for _item in WEEK_REPORT['widgets']:
+    if _item['type'] == 'chart':
+        _item.update(show_values=True, abbreviate=False)
 
 # 19.0.12.0.0: el combinado "Indicadores de costos y venta por semana" se separa
 # en las dos gráficas de la lámina (indicador de costos e indicador de venta).
@@ -948,6 +988,23 @@ def _series_vals(series):
     return [(0, 0, {'key': key, 'color': color, 'sequence': (i + 1) * 10}) for i, (key, color) in enumerate(series or [])]
 
 
+def _measure_commands(env, model, item):
+    """Comandos para crear las medidas de un elemento de fábrica."""
+    Fields = env['ir.model.fields']
+    return [(0, 0, {
+        'sequence': i * 10, 'name': ms['name'], 'code': ms['code'], 'aggregate': ms['aggregate'],
+        'field_id': Fields._get(ms.get('source_model') or model, ms['field']).id if ms.get('field') else False,
+        'source_model_id': env['ir.model']._get_id(ms['source_model']) if ms.get('source_model') else False,
+        'source_groupby_field': ms.get('source_groupby_field'),
+        'series_type': ms.get('series_type') or False, 'right_axis': ms.get('right_axis', False),
+        'cumulative': ms.get('cumulative', False), 'ignore_period': ms.get('ignore_period', False),
+        'extra_domain': ms.get('extra_domain'), 'period_field': ms.get('period_field'),
+        'formula': ms.get('formula'), 'value_format': ms.get('value_format', item.get('value_format', 'number')),
+        'color_mode': ms.get('color_mode', 'none'), 'threshold': ms.get('threshold'),
+        'color': ms.get('color'), 'hidden': ms.get('hidden', False),
+    }) for i, ms in enumerate(item.get('measures', []))]
+
+
 def _create_widget(env, dashboard, filters, item, sequence):
     Fields = env['ir.model.fields']
     model = item.get('model')
@@ -992,18 +1049,7 @@ def _create_widget(env, dashboard, filters, item, sequence):
     if item.get('drilldown_view'):
         view = env.ref(item['drilldown_view'], raise_if_not_found=False)
         vals['drilldown_view_id'] = view.id if view else False
-    vals['measure_ids'] = [(0, 0, {
-        'sequence': i * 10, 'name': ms['name'], 'code': ms['code'], 'aggregate': ms['aggregate'],
-        'field_id': Fields._get(ms.get('source_model') or model, ms['field']).id if ms.get('field') else False,
-        'source_model_id': env['ir.model']._get_id(ms['source_model']) if ms.get('source_model') else False,
-        'source_groupby_field': ms.get('source_groupby_field'),
-        'series_type': ms.get('series_type') or False, 'right_axis': ms.get('right_axis', False),
-        'cumulative': ms.get('cumulative', False), 'ignore_period': ms.get('ignore_period', False),
-        'extra_domain': ms.get('extra_domain'), 'period_field': ms.get('period_field'),
-        'formula': ms.get('formula'), 'value_format': ms.get('value_format', item.get('value_format', 'number')),
-        'color_mode': ms.get('color_mode', 'none'), 'threshold': ms.get('threshold'),
-        'color': ms.get('color'), 'hidden': ms.get('hidden', False),
-    }) for i, ms in enumerate(item.get('measures', []))]
+    vals['measure_ids'] = _measure_commands(env, model, item)
     vals['filter_map_ids'] = [(0, 0, {'filter_id': filters[key].id, 'field_path': path or False})
                               for key, path in item.get('map', {}).items()]
     return env['business.dashboard.widget'].create(vals)
@@ -1142,3 +1188,46 @@ def _upgrade_v13(env):
             .write({'list_fields': CANCEL_LIST_FIELDS})
         added += _ensure_widgets(env, since=V13, xmlids=[COMMERCIAL_LISTS['xmlid']])
     return added
+
+
+def _upgrade_week_report_v14(env):
+    """19.0.14.0.0: observaciones de Dirección del 01/12/2026 al Reporte semanal Dirección.
+
+    1. Todas las gráficas del tablero con el valor de cada barra o punto siempre a
+       la vista y completo (sin abreviar).
+    2. "Costo real por proyecto y partida" (apilada por proyecto) pasa a
+       "Costo por partida: planeado, real y desviación": líneas de planeado y real y
+       barras de desviación por partida, sumando los proyectos elegidos.
+    3. "Margen operativo NeoData por semana": margen en $ (barras), % margen real y
+       % margen plan (líneas en el eje derecho), ponderados por la venta NeoData.
+       Solo si la gráfica sigue con su medida de fábrica (no se pisa una cambiada).
+    """
+    dashboard = env.ref('%s.%s' % (MODULE, WEEK_REPORT['xmlid']), raise_if_not_found=False)
+    if not dashboard:
+        return []
+    Fields = env['ir.model.fields']
+    charts = dashboard.widget_ids.filtered(lambda w: w.widget_type == 'chart')
+    charts.filtered(lambda w: w.chart_type not in ('pie', 'doughnut')).write(
+        {'show_values': True, 'abbreviate': False})
+    # Con los números completos, el balance por partida va a todo lo ancho y los
+    # dos indicadores por semana a la mitad (solo si siguen con el ancho de fábrica)
+    for name, width in WIDER_V14.items():
+        charts.filtered(lambda w, name=name: w.name == name and w.width == '4').write({'width': width})
+    cost = charts.filtered(lambda w: w.name == OLD_COST_BY_PARTIDA)[:1]
+    if cost and cost.model_name == PARTIDA:
+        cost.measure_ids.unlink()
+        cost.series_ids.unlink()
+        cost.write({
+            'name': COST_BY_PARTIDA, 'subtitle': COST_BY_PARTIDA_SUBTITLE, 'chart_type': 'bar',
+            'groupby_field_id': Fields._get(PARTIDA, 'partida').id, 'groupby2_field_id': False,
+            'show_legend': True, 'sort_mode': 'group', 'limit': 0,
+            'measure_ids': _measure_commands(env, PARTIDA, {'measures': COST_BY_PARTIDA_MEASURES}),
+        })
+    margin = charts.filtered(lambda w: w.name == 'Margen operativo NeoData por semana')[:1]
+    if margin and set(margin.measure_ids.mapped('code')) == {'margen'}:
+        margin.measure_ids.unlink()
+        margin.write({
+            'subtitle': MARGIN_WEEK_SUBTITLE, 'show_legend': True,
+            'measure_ids': _measure_commands(env, PROJECT, {'measures': MARGIN_WEEK_MEASURES}),
+        })
+    return _ensure_widgets(env, since=V14, xmlids=[WEEK_REPORT['xmlid']])

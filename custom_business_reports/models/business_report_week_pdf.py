@@ -279,15 +279,20 @@ class ReportWeekDirection(models.AbstractModel):
             'line': line,
             'client': line._report_client().display_name or '',
             'finance_chart': charts.hbar_list(finance_items, width=600),
-            'margin_chart': charts.bar_chart(
+            # 19.0.14.0.0 (observación 3): margen en $ y en %, con la línea base del % margen plan
+            'margin_chart': charts.combo_chart(
                 [h.week_date.strftime('%d/%m') for h in history],
-                [('Margen NeoData', '#93C5FD', [h.neodata_margin for h in history])],
-                width=560, height=250),
-            'cost_chart': charts.bar_chart(
+                bars=[('Margen operativo NeoData', 'sign', [h.neodata_margin for h in history])],
+                right_lines=[('% Margen Real', '#0EA5E9', [h.neodata_margin_pct for h in history]),
+                             ('% Margen Plan', '#15803D', [h.planned_margin_pct for h in history])],
+                width=560, height=260),
+            # 19.0.14.0.0 (observación 2): planeado y real (líneas) y desviación (barras) por partida
+            'cost_chart': charts.combo_chart(
                 [labels.get(p.partida, '') for p in partidas],
-                [('Planeado (NeoData)', '#2F5BEA', partidas.mapped('planned_amount')),
-                 ('Real (Odoo)', '#E8556F', partidas.mapped('real_amount'))],
-                width=700, height=240),
+                bars=[('Desviación', 'sign', partidas.mapped('deviation'))],
+                lines=[('Planeado', '#0EA5E9', partidas.mapped('planned_amount')),
+                       ('Real', '#64748B', partidas.mapped('real_amount'))],
+                width=700, height=270),
             'delta_chart': charts.bar_chart(
                 [labels.get(p.partida, '') for p in partidas],
                 [('Δ planeado', '#2F5BEA', partidas.mapped('planned_delta')),

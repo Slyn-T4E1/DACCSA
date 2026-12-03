@@ -50,8 +50,14 @@ acumulada, ingenierías y origen de leads Sin Recompra.
 19.0.11.0.0: comparativo en los tableros (periodo anterior, mismo periodo del
 año anterior, fechas o la semana que se elija), exportar a PDF y a Excel, y
 todos los menús del módulo dentro de la app "Tableros DACSA".
+
+19.0.14.0.0: observaciones de Dirección del 01/12/2026 al Reporte semanal
+Dirección: valores completos y siempre a la vista en todas las gráficas,
+costo por partida con planeado, real y desviación, y margen operativo NeoData
+por semana en $ y en % con la línea base del % margen plan (tablero, PDF y
+Excel).
 """,
-    'version': '19.0.13.0.0',
+    'version': '19.0.14.0.0',
     'category': 'Sales/CRM',
     'author': 'Slyn',
     'license': 'LGPL-3',

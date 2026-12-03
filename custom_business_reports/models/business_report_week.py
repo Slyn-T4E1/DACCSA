@@ -444,6 +444,12 @@ class BusinessReportWeekProject(models.Model):
         [('pending', 'Pendiente'), ('complete', 'Completo')],
         string='Captura', compute='_compute_amounts', store=True,
     )
+    # 19.0.14.0.0 · % margen plan ponderado por la venta NeoData en las gráficas
+    planned_margin_amount = fields.Monetary(
+        string='Margen plan ($)', compute='_compute_planned_margin_amount', store=True,
+        help='% margen plan × venta reconocida NeoData. Σ margen plan ($) / Σ venta NeoData = % margen plan '
+             'ponderado de varios proyectos o semanas.',
+    )
 
     _week_account_uniq = models.Constraint(
         'UNIQUE(week_id, analytic_account_id)',
@@ -491,6 +497,11 @@ class BusinessReportWeekProject(models.Model):
             line.operating_margin_pct = line.operating_margin / line.estimate_amount if line.estimate_amount else 0.0
             # Completo: venta NeoData y costo planeado capturados
             line.capture_state = 'complete' if line.neodata_sale and line.planned_total else 'pending'
+
+    @api.depends('planned_margin_pct', 'neodata_sale')
+    def _compute_planned_margin_amount(self):
+        for line in self:
+            line.planned_margin_amount = line.planned_margin_pct * line.neodata_sale
 
     @api.depends('operating_margin_pct', 'estimate_amount', 'week_id.margin_alert_pct')
     def _compute_margin_alert(self):

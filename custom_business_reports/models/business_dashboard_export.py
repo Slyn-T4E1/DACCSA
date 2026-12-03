@@ -29,6 +29,10 @@ EXPORT_TAG = 'ccr_dashboard_export'
 XLSX_FORMATS = {
     'monetary': '$#,##0.00', 'percent': '0.00%', 'integer': '#,##0', 'number': '#,##0.00', 'number1': '#,##0.0',
 }
+# Números sobre las barras de las gráficas de Excel (completos, sin centavos)
+XLSX_LABEL_FORMATS = {
+    'monetary': '$#,##0', 'percent': '0.00%', 'integer': '#,##0', 'number': '#,##0', 'number1': '#,##0.0',
+}
 
 
 class BusinessDashboard(models.Model):
@@ -241,6 +245,7 @@ class BusinessDashboard(models.Model):
         if kind[1]:
             options['subtype'] = kind[1]
         chart = book.add_chart(options)
+        line_chart = None       # 19.0.14: medidas "como línea" en una gráfica combinada
         last = start + len(widget['labels'])
         order = list(enumerate(datasets, start=1))
         if kind[1] == 'stacked' and widget.get('stack_top_first'):
@@ -248,13 +253,36 @@ class BusinessDashboard(models.Model):
         for col, dataset in order:
             series = {'name': [sheet.name, start, col], 'categories': [sheet.name, start + 1, 0, last, 0],
                       'values': [sheet.name, start + 1, col, last, col]}
-            if dataset.get('color_mode') == 'sign' and kind[0] != 'line':
+            as_line = kind[0] == 'line' or dataset.get('series_type') == 'line'
+            if dataset.get('color_mode') == 'sign' and not as_line:
                 # Verde o rojo por barra, como en el tablero
                 series['points'] = [{'fill': {'color': '#DC2626' if (v or 0) < 0 else '#16A34A'}}
                                     for v in dataset['data']]
             elif dataset.get('color'):
-                series['fill' if kind[0] != 'line' else 'line'] = {'color': dataset['color']}
-            chart.add_series(series)
+                series['line' if as_line else 'fill'] = {'color': dataset['color']}
+            if as_line:
+                series['marker'] = {'type': 'circle', 'size': 6}
+            if dataset.get('right_axis'):
+                series['y2_axis'] = True
+            if widget.get('show_values'):
+                # Números sobre las barras / puntos, como en el tablero
+                fmt = XLSX_LABEL_FORMATS.get(dataset.get('format') or widget.get('format'), '#,##0')
+                position = 'above' if as_line else ('center' if kind[1] == 'stacked' else 'outside_end')
+                series['data_labels'] = {'value': True, 'num_format': fmt, 'position': position,
+                                         'font': {'bold': True}}
+            if as_line and kind[0] != 'line':
+                line_chart = line_chart or book.add_chart({'type': 'line'})
+                line_chart.add_series(series)
+            else:
+                chart.add_series(series)
+        if any(d.get('right_axis') for d in datasets):
+            # El eje derecho se formatea en la gráfica que tiene esas series
+            right_lines = line_chart and any(d.get('right_axis') and d.get('series_type') == 'line'
+                                             for d in datasets)
+            (line_chart if right_lines else chart).set_y2_axis(
+                {'num_format': XLSX_LABEL_FORMATS.get(widget.get('right_format'), '#,##0')})
+        if line_chart:
+            chart.combine(line_chart)
         chart.set_title({'name': widget['title']})
         chart.set_size({'width': 760, 'height': 380})
         sheet.insert_chart(start, len(datasets + extra) + 2, chart)

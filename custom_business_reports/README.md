@@ -412,3 +412,32 @@ La migración solo cambia lo que sigue como de fábrica: si ya se modificó la g
 1. Seguimiento comercial: Ganado arriba en "Ganados y perdidos por mes de cierre"; las dos prospecciones lado a lado.
 2. Listados comerciales: Ventas por cliente al inicio; Cancelados con la columna "Cancelado el" y la gráfica por mes de cancelación.
 3. Lápiz de "Ganados y perdidos…" › Formato › Series (orden y colores): cambiar un color o el orden, guardar y presionar Actualizar.
+
+## 19.0.14.0.0 · Qué hace
+
+Observaciones de Dirección del 01/12/2026 (261201 DACCSA Reporte Semanal Dirección Construcción Observaciones.pdf) al tablero **Reporte semanal Dirección** y al PDF semanal.
+
+1. **Valores siempre a la vista y completos en todas las gráficas**
+   - Cada barra y cada punto de las líneas lleva su número sin pasar el cursor, completo y sin centavos ($20,408,720; porcentajes con 2 decimales), en negritas y con un contorno del color del fondo.
+   - Los números se acomodan para no encimarse (los de las barras se mueven hacia afuera de su barra; los de las líneas, la más alta arriba del punto y las demás abajo) y el eje deja aire arriba para que no pisen la leyenda.
+   - En el motor: en la pestaña Formato de una gráfica, con "Números sobre las barras", **Abreviar números (k, M)** sin marcar = números completos. Los tableros comerciales siguen como estaban (abreviados). El tooltip muestra siempre el número completo.
+   - *Balance de costos por partida* pasa a todo lo ancho y los dos indicadores por semana a la mitad, para que quepan los números completos.
+   - Excel: las gráficas llevan los números sobre las barras / puntos. PDF semanal: números completos en todas las gráficas.
+2. **Costo por partida: planeado, real y desviación** (antes *Costo real por proyecto y partida*, barra apilada por proyecto)
+   - Eje horizontal = partidas; líneas de **Planeado** y **Real**; barras de **Desviación** = planeado − real (verde = optimización, rojo = sobrecosto), como la gráfica "COSTOS MARS PM".
+   - Suma los proyectos elegidos en el filtro; con un proyecto queda igual a la gráfica de ejemplo de ese proyecto.
+   - PDF: la lámina *Costos* de cada proyecto usa la misma gráfica.
+3. **Margen operativo NeoData por semana en $ y en %**
+   - Barras: margen operativo NeoData ($). Líneas en el eje derecho: **% Margen Real** = margen NeoData / venta NeoData y **% Margen Plan** (línea base) para ver si se está arriba o abajo del plan.
+   - Con varios proyectos los dos porcentajes se ponderan por la venta NeoData: Σ margen / Σ venta y Σ (% plan × venta) / Σ venta. Para esto el proyecto de la semana tiene el campo nuevo **Margen plan ($)** = % margen plan × venta NeoData (se calcula solo).
+   - PDF: la lámina *Balance financiero* de cada proyecto usa la misma gráfica.
+4. **Motor**: en Excel, las medidas "como línea" van en la misma gráfica que las barras (gráfica combinada) y las del eje derecho en un segundo eje.
+
+La migración convierte la gráfica *Costo real por proyecto y partida* en la nueva (mismo lugar), cambia la de margen por semana solo si sigue con su medida de fábrica, prende los números completos en todas las gráficas del tablero y ensancha el balance por partida y los indicadores si siguen en 1/3.
+
+## 19.0.14.0.0 · Cómo probar
+
+1. Tableros DACSA › Reporte semanal Dirección: todas las gráficas con sus números sin pasar el cursor.
+2. Filtrar **251106 Patio de maniobras**: *Costo por partida: planeado, real y desviación* debe cuadrar con la tabla de la lámina de costos (planeado, real y desviación por partida).
+3. *Margen operativo NeoData por semana*: % Margen Real de cada semana = % margen NeoData del proyecto; % Margen Plan = el capturado (18.836 % en MARS Patio). Elegir dos proyectos y revisar que los % queden ponderados por la venta.
+4. Imprimir el PDF de una semana cerrada y exportar el tablero a Excel.

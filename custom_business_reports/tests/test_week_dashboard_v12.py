@@ -78,7 +78,8 @@ class TestWeekDashboardV12(WeekReportCase):
 
     def test_upgrade_v12(self):
         """La migración quita el combinado, acomoda los existentes y agrega los nuevos sin duplicar."""
-        new = [item['name'] for item in WEEK_REPORT['widgets'] if item.get('since')]
+        # (los de 19.0.14.0.0 los agrega su propia migración)
+        new = [item['name'] for item in WEEK_REPORT['widgets'] if item.get('since') == '19.0.12.0.0']
         self.dashboard.widget_ids.filtered(lambda w: w.name in new).unlink()
         combined = self.dashboard.widget_ids.filtered(lambda w: w.name == 'Balance de costos por partida')
         self.env['business.dashboard.widget'].create({
@@ -89,7 +90,7 @@ class TestWeekDashboardV12(WeekReportCase):
         self.assertEqual(len(added), len(new))
         self.assertFalse(_upgrade_week_report_v12(self.env), 'No se duplica')
         self.assertEqual((margin.width, margin.sequence), ('12', 170))
-        self.assertEqual((combined.sequence, combined.width), (140, '4'))
+        self.assertEqual((combined.sequence, combined.width), (140, '12'))   # 19.0.14: a todo lo ancho
         self.dashboard.invalidate_recordset(['widget_ids'])
         widgets = self._widgets()
         self.assertNotIn(OLD_WEEK_NAMES[0], widgets)

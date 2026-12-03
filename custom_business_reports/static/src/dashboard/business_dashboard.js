@@ -50,62 +50,153 @@ function formatValue(value, format, { abbreviate = false, currency = { symbol: "
     return `${sign}${text}`;
 }
 
+/**
+ * Número sobre una barra o un punto (19.0.14.0.0). Con abbreviate = false va
+ * completo: montos sin centavos ($20,408,720) y porcentajes con 2 decimales.
+ */
+function labelValue(value, format, { abbreviate = true, currency } = {}) {
+    if (abbreviate || !["monetary", "number", "integer"].includes(format)) {
+        return formatValue(value, format, { abbreviate, currency });
+    }
+    const number = Math.round(Number(value || 0));
+    const text = Math.abs(number).toLocaleString("es-MX", { maximumFractionDigits: 0 });
+    const sign = number < 0 ? "-" : "";
+    if (format === "monetary") {
+        return currency.position === "after" ? `${sign}${text} ${currency.symbol}` : `${sign}${currency.symbol}${text}`;
+    }
+    return `${sign}${text}`;
+}
+
+/** true si el color de texto del tema es claro (modo oscuro). */
+function isLight(color) {
+    const match = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(color || "") || [];
+    const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(color || "");
+    const [r, g, b] = hex ? hex.slice(1).map((h) => parseInt(h, 16)) : match.slice(1).map(Number);
+    return r !== undefined && (0.299 * r + 0.587 * g + 0.114 * b) > 150;
+}
+
 // ---------------------------------------------------------------------------
 // Números sobre las barras (19.0.9.0.0): plugin propio de Chart.js, sin
 // librerías extra. En barras apiladas el número va dentro del segmento.
+// 19.0.14.0.0: en negritas y con un contorno del color del fondo para que se
+// lean sobre las líneas guía; también sobre los puntos de las líneas (en las
+// gráficas combinadas, la línea más alta lleva su número arriba del punto y
+// las demás abajo, para que no se encimen).
 // ---------------------------------------------------------------------------
 function valueLabelsPlugin(formatter, color) {
+    const halo = isLight(color) ? "rgba(17, 24, 39, 0.85)" : "rgba(255, 255, 255, 0.9)";
     return {
         id: "ccrValueLabels",
         afterDatasetsDraw(chart) {
             const { ctx } = chart;
             const horizontal = chart.options.indexAxis === "y";
+            const area = chart.chartArea;
             ctx.save();
-            ctx.font = "11px sans-serif";
+            ctx.font = "bold 12px sans-serif";
+            ctx.lineJoin = "round";
+            // Puntos de las líneas por grupo: para decidir quién va arriba y quién abajo
+            const linePoints = {};
+            const visible = (meta, datasetIndex, dataset) =>
+                !meta.hidden && chart.isDatasetVisible(datasetIndex) && !dataset._compare;
             chart.data.datasets.forEach((dataset, datasetIndex) => {
                 const meta = chart.getDatasetMeta(datasetIndex);
-                if (meta.hidden || !chart.isDatasetVisible(datasetIndex)) {
-                    return;
+                if (visible(meta, datasetIndex, dataset) && meta.type === "line") {
+                    meta.data.forEach((element, index) => {
+                        (linePoints[index] = linePoints[index] || []).push(element.y);
+                    });
                 }
-                // En gráficas combinadas solo las barras llevan número (la línea se lee en su eje)
-                if (meta.type === "line" && chart.config.type === "bar") {
-                    return;
-                }
+            });
+            // 1. Se arma la lista de números (las barras primero, luego las líneas)
+            const items = [];
+            const bars = [];
+            chart.data.datasets.forEach((dataset, datasetIndex) => {
+                const meta = chart.getDatasetMeta(datasetIndex);
                 // El comparativo no lleva números (se leen en la leyenda y al pasar el ratón)
-                if (dataset._compare) {
+                if (!visible(meta, datasetIndex, dataset)) {
                     return;
                 }
+                const isLine = meta.type === "line";
                 const stacked = meta.type === "bar" && !!(chart.options.scales?.y?.stacked);
                 meta.data.forEach((element, index) => {
+                    if (!isLine && element.base !== undefined) {
+                        const [x0, x1] = horizontal ? [Math.min(element.x, element.base), Math.max(element.x, element.base)]
+                            : [element.x - (element.width || 0) / 2, element.x + (element.width || 0) / 2];
+                        const [y0, y1] = horizontal ? [element.y - (element.height || 0) / 2, element.y + (element.height || 0) / 2]
+                            : [Math.min(element.y, element.base), Math.max(element.y, element.base)];
+                        bars.push([x0, y0, x1, y1]);
+                    }
                     const value = dataset.data[index];
                     if (!value) {
                         return;
                     }
                     const text = formatter(value, dataset);
+                    const width = ctx.measureText(text).width;
                     const { x, y } = element.tooltipPosition();
-                    if (stacked) {
+                    if (isLine) {
+                        // La línea más alta del grupo arriba del punto; las demás, abajo
+                        const ys = linePoints[index] || [y];
+                        const top = Math.min(...ys) === y;
+                        const lineColor = Array.isArray(dataset.borderColor) ? color : dataset.borderColor;
+                        items.push({ text, width, x, y: top ? y - 7 : y + 7, align: "center",
+                            baseline: top ? "bottom" : "top", fill: lineColor || color, line: true });
+                    } else if (stacked) {
                         // Dentro del segmento si cabe
                         const height = Math.abs(element.base - element.y);
-                        if (height < 12) {
+                        if (height < 14 || width > (element.width || 0) - 4) {
                             return;
                         }
-                        ctx.fillStyle = "#fff";
-                        ctx.textAlign = "center";
-                        ctx.textBaseline = "middle";
-                        ctx.fillText(text, x, (element.y + element.base) / 2);
+                        items.push({ text, width, x, y: (element.y + element.base) / 2, align: "center",
+                            baseline: "middle", fill: "#fff", noHalo: true, fixed: true });
                     } else if (horizontal) {
-                        ctx.fillStyle = color;
-                        ctx.textAlign = "left";
-                        ctx.textBaseline = "middle";
-                        ctx.fillText(text, x + 4, y);
+                        items.push({ text, width, x: value < 0 ? x - 4 : x + 4, y, align: value < 0 ? "right" : "left",
+                            baseline: "middle", fill: color });
                     } else {
-                        ctx.fillStyle = color;
-                        ctx.textAlign = "center";
-                        ctx.textBaseline = "bottom";
-                        ctx.fillText(text, x, y - 3);
+                        // Positivas arriba de la barra; negativas abajo
+                        items.push({ text, width, x, y: value < 0 ? y + 3 : y - 3, align: "center",
+                            baseline: value < 0 ? "top" : "bottom", fill: color, dir: value < 0 ? 1 : -1 });
                     }
                 });
             });
+            // 2. Se acomodan para que no se encimen entre sí (ni los de las líneas con las barras)
+            const box = (item, y) => {
+                const x0 = item.align === "center" ? item.x - item.width / 2
+                    : item.align === "right" ? item.x - item.width : item.x;
+                const y0 = item.baseline === "bottom" ? y - 13 : item.baseline === "top" ? y : y - 7;
+                return [x0 - 1, y0, x0 + item.width + 1, y0 + 13];
+            };
+            const hits = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+            const placed = [];
+            const ordered = items.filter((i) => !i.line).concat(items.filter((i) => i.line));
+            for (const item of ordered) {
+                let y = item.y;
+                if (!item.fixed && !horizontal) {
+                    const obstacles = item.line ? placed.concat(bars) : placed;
+                    // Las de las barras se mueven primero hacia afuera de la barra; las de las líneas, hacia abajo
+                    const steps = item.dir ? [0, 14, 28, 42, -14, -28] : [0, 14, -14, 28, -28, 42, -42];
+                    for (const step of steps) {
+                        const shift = step * (item.dir || 1);
+                        const candidate = box(item, item.y + shift);
+                        if (candidate[1] < area.top - 18 || candidate[3] > area.bottom + 16) {
+                            continue;
+                        }
+                        if (!obstacles.some((b) => hits(candidate, b))) {
+                            y = item.y + shift;
+                            break;
+                        }
+                    }
+                }
+                placed.push(box(item, y));
+                // 3. Se dibuja: contorno del color del fondo y el número encima
+                ctx.textAlign = item.align;
+                ctx.textBaseline = item.baseline;
+                if (!item.noHalo) {
+                    ctx.lineWidth = 3;
+                    ctx.strokeStyle = halo;
+                    ctx.strokeText(item.text, item.x, y);
+                }
+                ctx.fillStyle = item.fill;
+                ctx.fillText(item.text, item.x, y);
+            }
             ctx.restore();
         },
     };
@@ -161,6 +252,20 @@ const PIE_PALETTE = ["#2F5BEA", "#E8556F", "#F59E0B", "#10B981", "#8B5CF6", "#06
     "#84CC16", "#F97316", "#14B8A6", "#A855F7"];
 const SIGN_RED = "#DC2626";
 
+/**
+ * 19.0.14: aire en el eje de valores para los números sobre las barras y los
+ * puntos (arriba y, si el eje no empieza en cero, también abajo).
+ */
+function padScale(ratio) {
+    return (scale) => {
+        const pad = ((scale.max - scale.min) || Math.abs(scale.max) || 1) * ratio;
+        scale.max += pad;
+        if (scale.min !== 0) {
+            scale.min -= pad;
+        }
+    };
+}
+
 export function buildChartConfig(w, { currency, compareLabel = "", textColor = "#374151",
     gridColor = "rgba(128, 128, 128, 0.2)", onClick = null, animation = true } = {}) {
     const pie = ["pie", "doughnut"].includes(w.chart_type);
@@ -212,6 +317,8 @@ export function buildChartConfig(w, { currency, compareLabel = "", textColor = "
             _measure: d.measure_id,
             _group2: d.group2,
             _format: d.format,
+            // Color por signo: en la leyenda va en verde (como en la gráfica de ejemplo)
+            _sign: !pie && seriesType !== "line" && d.color_mode === "sign",
             _compare: isCompare,
         };
     };
@@ -224,8 +331,10 @@ export function buildChartConfig(w, { currency, compareLabel = "", textColor = "
     }
     const plugins = [];
     if (w.show_values && !pie) {
+        // 19.0.14: completos si el elemento no abrevia (Reporte semanal Dirección)
+        const abbreviate = w.abbreviate !== false;
         plugins.push(valueLabelsPlugin(
-            (value, dataset) => formatValue(value, dataset._format || w.format, { abbreviate: true, currency }),
+            (value, dataset) => labelValue(value, dataset._format || w.format, { abbreviate, currency }),
             textColor,
         ));
     }
@@ -236,8 +345,13 @@ export function buildChartConfig(w, { currency, compareLabel = "", textColor = "
         options: {
             animation: animation ? undefined : false,
             maintainAspectRatio: false,
-            // Espacio arriba para los números sobre las barras
-            layout: w.show_values ? { padding: { top: 16, right: w.chart_type === "hbar" ? 30 : 0 } } : {},
+            // Espacio arriba para los números sobre las barras (y a la derecha en las horizontales)
+            layout: w.show_values ? { padding: {
+                top: 8,
+                left: 8,
+                right: w.chart_type === "hbar" ? (w.abbreviate === false ? 110 : 40) : 16,
+                bottom: (w.datasets || []).some((d) => (d.data || []).some((v) => Number(v) < 0)) ? 16 : 0,
+            } } : {},
             indexAxis: w.chart_type === "hbar" ? "y" : "x",
             color: textColor,
             plugins: {
@@ -248,12 +362,21 @@ export function buildChartConfig(w, { currency, compareLabel = "", textColor = "
                     labels: { color: textColor, sort: (a, b, data) => {
                         const seq = (item) => (data.datasets[item.datasetIndex] || {})._seq ?? item.datasetIndex;
                         return seq(a) - seq(b);
+                    }, generateLabels: (chart) => {
+                        const items = window.Chart.defaults.plugins.legend.labels.generateLabels(chart);
+                        for (const item of items) {
+                            if ((chart.data.datasets[item.datasetIndex] || {})._sign) {
+                                item.fillStyle = item.strokeStyle = SIGN_GREEN;
+                            }
+                        }
+                        return items;
                     } },
                 },
                 tooltip: {
                     callbacks: {
                         label: (ctx) => {
-                            const value = formatValue(ctx.raw, ctx.dataset._format || w.format, { abbreviate: true, currency });
+                            // 19.0.14: en el tooltip, el número completo
+                            const value = formatValue(ctx.raw, ctx.dataset._format || w.format, { abbreviate: false, currency });
                             if (!pie) {
                                 return `${ctx.dataset.label}: ${value}`;
                             }
@@ -268,11 +391,14 @@ export function buildChartConfig(w, { currency, compareLabel = "", textColor = "
             scales: pie ? {} : {
                 x: {
                     stacked,
+                    // 19.0.14: aire en el eje de valores para que los números no se salgan ni pisen la leyenda
+                    afterDataLimits: w.show_values && w.chart_type === "hbar" ? padScale(0.08) : undefined,
                     grid: { color: gridColor },
                     ticks: w.chart_type === "hbar" ? { callback: fmt, color: textColor, precision: leftPrecision } : { color: textColor },
                 },
                 y: {
                     stacked,
+                    afterDataLimits: w.show_values && w.chart_type !== "hbar" ? padScale(0.12) : undefined,
                     grid: { color: gridColor },
                     ticks: w.chart_type === "hbar" ? { color: textColor } : { callback: fmt, color: textColor, precision: leftPrecision },
                 },
@@ -280,6 +406,7 @@ export function buildChartConfig(w, { currency, compareLabel = "", textColor = "
                     y1: {
                         position: "right",
                         beginAtZero: true,
+                        afterDataLimits: w.show_values ? padScale(0.15) : undefined,
                         grid: { drawOnChartArea: false },
                         ticks: { callback: fmtRight, color: textColor, precision: rightPrecision },
                     },

@@ -47,6 +47,11 @@ Cálculo (get_dashboard_data):
     acumulada y meta acumulada por trimestre.
   * Medidas que no usan el periodo del tablero (ignore_period), p. ej. el
     % de bateo histórico junto a los valores del año.
+
+19.0.14.0.0:
+  * En gráficas, "Abreviar (k, M)" sin marcar pone los números completos sobre
+    las barras y las líneas ($20,408,720 · 30.19 %). Los números van en negritas
+    y también sobre los puntos de las líneas (gráficas combinadas).
 """
 import calendar
 import logging
@@ -1117,7 +1122,8 @@ class BusinessDashboardWidget(models.Model):
     def _chart_payload(self, filter_values, raw=False):
         """Datos de la gráfica. raw=True ignora la configuración de series (para cargarlas)."""
         palette = PALETTE
-        extra = {'stack_top_first': self.stack_top_first}
+        # 19.0.14: "Abreviar (k, M)" también decide los números sobre las barras
+        extra = {'stack_top_first': self.stack_top_first, 'abbreviate': self.abbreviate}
         if self.groupby2_field_id and self.measure_ids and not self.range_field_id:
             # Series por un segundo campo, con la primera medida
             measure = self.measure_ids[0]

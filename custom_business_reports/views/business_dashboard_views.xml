@@ -253,6 +253,8 @@
                                     <field name="chart_type"/>
                                     <field name="show_legend"/>
                                     <field name="show_values"/>
+                                    <field name="abbreviate" string="Abreviar números (k, M)"
+                                           invisible="not show_values or chart_type in ('pie', 'doughnut')"/>
                                     <field name="stack_top_first" invisible="chart_type != 'bar_stacked'"/>
                                 </group>
                                 <group invisible="widget_type != 'table'">
