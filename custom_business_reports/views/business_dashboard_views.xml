@@ -146,9 +146,9 @@
                             <field name="comodel_id" required="filter_type == 'many2one'" options="{'no_create': True}"/>
                             <field name="comodel_name" invisible="1"/>
                             <field name="multiple"/>
-                            <field name="record_domain" widget="domain" options="{'model': 'comodel_name'}"
+                            <field name="record_domain" widget="domain" options="{'model': 'comodel_name', 'allow_expressions': True}"
                                    invisible="not comodel_name"/>
-                            <field name="default_domain" widget="domain" options="{'model': 'comodel_name'}"
+                            <field name="default_domain" widget="domain" options="{'model': 'comodel_name', 'allow_expressions': True}"
                                    invisible="not comodel_name"/>
                         </group>
                         <group invisible="filter_type != 'selection'" string="Selección">
@@ -212,7 +212,8 @@
                                 </group>
                             </group>
                             <group invisible="not model_name or (widget_type == 'kpi' and formula)">
-                                <field name="domain" widget="domain" options="{'model': 'model_name', 'in_dialog': True}"/>
+                                <!-- 19.0.14.0.1: se aceptan fechas relativas (context_today(), relativedelta) -->
+                                <field name="domain" widget="domain" options="{'model': 'model_name', 'in_dialog': True, 'allow_expressions': True}"/>
                             </group>
                             <field name="measure_ids" invisible="widget_type == 'list' or (widget_type == 'kpi' and formula)"
                                    context="{'default_widget_id': id}">

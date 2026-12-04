@@ -56,8 +56,11 @@ Dirección: valores completos y siempre a la vista en todas las gráficas,
 costo por partida con planeado, real y desviación, y margen operativo NeoData
 por semana en $ y en % con la línea base del % margen plan (tablero, PDF y
 Excel).
+
+19.0.14.0.1: los dominios del motor de diseño aceptan fechas relativas
+(context_today(), relativedelta) sin marcarse como dominio no válido.
 """,
-    'version': '19.0.14.0.0',
+    'version': '19.0.14.0.1',
     'category': 'Sales/CRM',
     'author': 'Slyn',
     'license': 'LGPL-3',

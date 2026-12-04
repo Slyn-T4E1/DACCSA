@@ -441,3 +441,7 @@ La migración convierte la gráfica *Costo real por proyecto y partida* en la nu
 2. Filtrar **251106 Patio de maniobras**: *Costo por partida: planeado, real y desviación* debe cuadrar con la tabla de la lámina de costos (planeado, real y desviación por partida).
 3. *Margen operativo NeoData por semana*: % Margen Real de cada semana = % margen NeoData del proyecto; % Margen Plan = el capturado (18.836 % en MARS Patio). Elegir dos proyectos y revisar que los % queden ponderados por la venta.
 4. Imprimir el PDF de una semana cerrada y exportar el tablero a Excel.
+
+### 19.0.14.0.1
+
+- Los campos de dominio del motor de diseño (dominio del elemento y dominios de los filtros) aceptan fechas relativas como `context_today() - relativedelta(months=2)`. Antes el editor de Odoo los marcaba como "Dominio no válido" ("El dominio no debe incluir no literales") y no dejaba guardar el elemento, aunque el tablero sí los calculaba bien. Ahora solo muestra el aviso de que contienen expresiones y cuenta los registros.
