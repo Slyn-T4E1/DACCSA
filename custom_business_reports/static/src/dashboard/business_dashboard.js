@@ -527,6 +527,7 @@ export class BusinessDashboardAction extends Component {
         this.orm = useService("orm");
         this.action = useService("action");
         this.dialog = useService("dialog");
+        this.notification = useService("notification");
         this.state = useState({
             dashboards: [],
             activeId: null,
@@ -552,6 +553,15 @@ export class BusinessDashboardAction extends Component {
                 router.current.dashboard_id;
             const first = this.state.dashboards[0];
             const id = this.state.dashboards.find((d) => d.id === Number(wanted)) ? Number(wanted) : first?.id;
+            // 19.0.15.0.0: el menú pide un tablero que el usuario no tiene asignado
+            const askedId = params.dashboard_xmlid ? byXmlid?.id : params.dashboard_id;
+            if ((params.dashboard_xmlid || params.dashboard_id) &&
+                    !this.state.dashboards.find((d) => d.id === Number(askedId))) {
+                this.notification.add(
+                    _t("No tienes acceso a este tablero. Pide al administrador de Tableros DACSA que te agregue."),
+                    { type: "warning" }
+                );
+            }
             this.state.filterValues = saved.filterValues || params.filter_values || {};
             this.state.compare = saved.compare || {};
             if (id) {

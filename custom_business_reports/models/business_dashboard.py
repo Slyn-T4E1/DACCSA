@@ -188,9 +188,24 @@ class BusinessDashboard(models.Model):
     active = fields.Boolean(default=True)
     category = fields.Char(string='Categoría', help='Agrupa los tableros en el menú lateral (p. ej. "Comercial").')
     description = fields.Text(string='Descripción')
+    # 19.0.15.0.0: acceso por tablero. Lo ven los usuarios elegidos y los de
+    # los grupos elegidos; sin usuarios ni grupos lo ven todos los usuarios
+    # internos. El grupo "Tableros DACSA: administrador" ve y configura todos.
     group_ids = fields.Many2many(
-        'res.groups', string='Lo pueden ver',
-        help='Grupos que ven el tablero. Vacío = todos los usuarios internos.')
+        'res.groups', string='Grupos',
+        help='Los usuarios de estos grupos ven el tablero. Si no hay grupos ni usuarios, '
+             'lo ven todos los usuarios internos.')
+    user_ids = fields.Many2many(
+        'res.users', 'business_dashboard_res_users_rel', 'dashboard_id', 'user_id',
+        string='Usuarios', domain=[('share', '=', False)],
+        help='Usuarios que ven el tablero, además de los de los grupos. Si no hay grupos ni '
+             'usuarios, lo ven todos los usuarios internos.')
+    viewer_ids = fields.Many2many(
+        'res.users', compute='_compute_viewer_ids', string='Usuarios que lo ven',
+        help='Usuarios internos activos que hoy pueden abrir el tablero: los elegidos, los de '
+             'los grupos elegidos y los administradores de Tableros DACSA.')
+    viewer_count = fields.Integer(compute='_compute_viewer_ids', string='Lo ven')
+    access_summary = fields.Char(compute='_compute_viewer_ids', string='Quién lo ve')
     filter_ids = fields.One2many('business.dashboard.filter', 'dashboard_id', string='Filtros', copy=True)
     widget_ids = fields.One2many('business.dashboard.widget', 'dashboard_id', string='Elementos', copy=True)
     widget_count = fields.Integer(compute='_compute_widget_count', string='Número de elementos')
@@ -199,6 +214,32 @@ class BusinessDashboard(models.Model):
     def _compute_widget_count(self):
         for dashboard in self:
             dashboard.widget_count = len(dashboard.widget_ids)
+
+    @api.depends('group_ids', 'user_ids')
+    def _compute_viewer_ids(self):
+        """Quién puede abrir cada tablero hoy (misma lógica que la regla de acceso)."""
+        Users = self.env['res.users'].sudo().with_context(active_test=True)
+        internal = [('share', '=', False)]
+        manager_group = self.env.ref('custom_business_reports.group_dashboard_manager', raise_if_not_found=False)
+        managers = Users.search(internal + [('all_group_ids', 'in', manager_group.ids)]) if manager_group \
+            else Users
+        everybody = None
+        for dashboard in self:
+            if not dashboard.group_ids and not dashboard.user_ids:
+                if everybody is None:
+                    everybody = Users.search(internal)
+                viewers = everybody
+                summary = _('Todos los usuarios internos')
+            else:
+                viewers = dashboard.user_ids.sudo().filtered(lambda u: u.active and not u.share)
+                if dashboard.group_ids:
+                    viewers |= Users.search(internal + [('all_group_ids', 'in', dashboard.group_ids.ids)])
+                viewers |= managers
+                summary = _('Restringido: 1 usuario') if len(viewers) == 1 \
+                    else _('Restringido: %s usuarios', len(viewers))
+            dashboard.viewer_ids = viewers
+            dashboard.viewer_count = len(viewers)
+            dashboard.access_summary = summary
 
     def copy_data(self, default=None):
         vals_list = super().copy_data(default=default)

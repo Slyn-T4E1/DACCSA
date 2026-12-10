@@ -59,8 +59,11 @@ Excel).
 
 19.0.14.0.1: los dominios del motor de diseño aceptan fechas relativas
 (context_today(), relativedelta) sin marcarse como dominio no válido.
+
+19.0.15.0.0: acceso por tablero. Cada tablero indica qué usuarios y qué grupos
+lo ven (pestaña "Quién lo ve") y muestra la lista de quién lo puede abrir hoy.
 """,
-    'version': '19.0.14.0.1',
+    'version': '19.0.15.0.0',
     'category': 'Sales/CRM',
     'author': 'Slyn',
     'license': 'LGPL-3',

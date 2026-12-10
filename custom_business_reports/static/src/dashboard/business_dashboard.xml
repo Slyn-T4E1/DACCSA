@@ -290,7 +290,7 @@
                     <div class="o_view_nocontent">
                         <div class="o_nocontent_help">
                             <p class="o_view_nocontent_smiling_face">No hay tableros disponibles</p>
-                            <p>Un administrador puede crearlos en Tableros DACSA › Configuración.</p>
+                            <p>Un administrador puede crearlos o darte acceso en Tableros DACSA › Configuración (pestaña "Quién lo ve" de cada tablero).</p>
                         </div>
                     </div>
                 </main>

@@ -445,3 +445,22 @@ La migración convierte la gráfica *Costo real por proyecto y partida* en la nu
 ### 19.0.14.0.1
 
 - Los campos de dominio del motor de diseño (dominio del elemento y dominios de los filtros) aceptan fechas relativas como `context_today() - relativedelta(months=2)`. Antes el editor de Odoo los marcaba como "Dominio no válido" ("El dominio no debe incluir no literales") y no dejaba guardar el elemento, aunque el tablero sí los calculaba bien. Ahora solo muestra el aviso de que contienen expresiones y cuenta los registros.
+
+## 19.0.15.0.0 · Qué hace
+
+Control de quién ve cada tablero.
+
+1. **Pestaña "Quién lo ve"** en cada tablero (Tableros DACSA › Configuración › Tableros):
+   - **Usuarios**: personas que ven el tablero.
+   - **Grupos**: todos los integrantes del grupo lo ven (como hasta ahora).
+   - Sin usuarios ni grupos, lo ven todos los usuarios internos.
+   - **Usuarios que lo ven hoy**: lista de quién puede abrirlo, para revisar el control de acceso. Incluye a los administradores de Tableros DACSA, que ven y configuran todos.
+2. En la lista de tableros se ve el resumen ("Todos los usuarios internos" o "Restringido: N usuarios"), los usuarios y los grupos.
+3. Quien no tiene asignado un tablero no lo ve en el menú lateral, no lo puede abrir, ni exportar a PDF o Excel. Si entra por un menú que abre ese tablero (p. ej. Reporte semanal Dirección), ve el aviso "No tienes acceso a este tablero".
+4. La actualización no cambia el acceso de los tableros que ya existen: siguen con sus grupos.
+
+## 19.0.15.0.0 · Cómo probar
+
+1. Tableros DACSA › Configuración › Tableros › Reporte semanal Dirección › pestaña **Quién lo ve**: quitar el grupo, agregar dos usuarios y guardar. La lista "Usuarios que lo ven hoy" muestra esos dos y los administradores.
+2. Entrar con un tercer usuario (sin el grupo de administrador de Tableros): el tablero ya no aparece en el menú lateral y el menú Reporte semanal Dirección muestra el aviso.
+3. Entrar con uno de los dos usuarios: lo ve, filtra y exporta como siempre.
